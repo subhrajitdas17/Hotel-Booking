@@ -15,7 +15,7 @@ const clerkWebhooks = async(req, res)=>{
         };
 
         // Verifyng Headers
-        await whook.verify(json.stringify(req.body), headers);
+        await whook.verify(JSON.stringify(req.body), headers);
 
         // Getting data from request body
         const {data, type} = req.body
