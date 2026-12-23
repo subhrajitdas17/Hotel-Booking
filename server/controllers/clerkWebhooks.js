@@ -21,7 +21,11 @@ const clerkWebhooks = async (req, res) => {
 
         // 3. Verify original raw request body
         const payload = req.body.toString("utf8");
-        const evt = whook.verify(payload, headers);
+        // Verify webhook signature
+        whook.verify(payload, headers);
+
+        // Parse verified payload
+        const evt = JSON.parse(payload);
 
         const { data, type } = evt;
 
