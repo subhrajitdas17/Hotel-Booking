@@ -1,58 +1,96 @@
-import { json } from "express";
 import User from "../models/User.js";
-import { messageInRaw, Webhook } from "svix";
+import { Webhook } from "svix";
 
-const clerkWebhooks = async(req, res)=>{
+const clerkWebhooks = async (req, res) => {
     try {
-        // Create a svix instace with CLERK webhook secret
-        const whook = new Webhook(process.env.CLERK_WEBHOOK_SECRET)
+        // 1. Verify webhook secret
+        const webhookSecret = process.env.CLERK_WEBHOOK_SECRET;
 
-        // Getting Headers
-        const headers = {
-            "svix-id" : req.headers["svix-id"],
-            "svix-timestamp" : req.headers["svix-timestamp"],
-            "svix-signature" : req.headers["svix-signature"]
-        };
-
-        // Verifyng Headers
-        await whook.verify(JSON.stringify(req.body), headers);
-
-        // Getting data from request body
-        const {data, type} = req.body
-        const userData = {
-            _id : data.id,
-            email : data.email_addresses[0].email_address,
-            username : data.first_name+" "+data.last_name,
-            image : data.image_url
+        if (!webhookSecret) {
+            throw new Error("CLERK_WEBHOOK_SECRET is missing");
         }
 
-        // Switch case for different event
-        switch (type) {
-            case "user.created": {
-                await User.create(userData)
-                break;
-            }
+        const whook = new Webhook(webhookSecret);
 
+        // 2. Get Svix headers
+        const headers = {
+            "svix-id": req.headers["svix-id"],
+            "svix-timestamp": req.headers["svix-timestamp"],
+            "svix-signature": req.headers["svix-signature"],
+        };
+
+        // 3. Verify original raw request body
+        const payload = req.body.toString("utf8");
+        const evt = whook.verify(payload, headers);
+
+        const { data, type } = evt;
+
+        // 4. Handle webhook events
+        switch (type) {
+
+            case "user.created":
             case "user.updated": {
-                await User.findByIdAndUpdate(data.id, userData)
+                const primaryEmail = data.email_addresses?.find(
+                    (email) => email.id === data.primary_email_address_id
+                )?.email_address || data.email_addresses?.[0]?.email_address;
+
+                if (!primaryEmail) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "User email not found",
+                    });
+                }
+
+                const userData = {
+                    _id: data.id,
+                    username: `${data.first_name || ""} ${data.last_name || ""}`.trim() || "User",
+                    email: primaryEmail,
+                    image: data.image_url || "",
+                };
+
+                await User.findByIdAndUpdate(
+                    data.id,
+                    { $set: userData },
+                    {
+                        upsert: true,
+                        new: true,
+                        runValidators: true,
+                        setDefaultsOnInsert: true,
+                    }
+                );
+
                 break;
             }
 
             case "user.deleted": {
-                await User.findByIdAndDelete(data.id)
+                await User.findByIdAndDelete(data.id);
                 break;
             }
-                
+
             default:
+                console.log("Unhandled Clerk webhook event:", type);
                 break;
         }
 
-        res.json({success : true, message : "Webhook Recieved"})
+        return res.status(200).json({
+            success: true,
+            message: "Webhook received successfully",
+        });
 
     } catch (error) {
-        console.log(error.message);
-        res.json({success : false, message : error.message})
+        console.error("Clerk Webhook Error:", error);
+
+        const isWebhookVerificationError =
+            error.message?.toLowerCase().includes("signature") ||
+            error.message?.toLowerCase().includes("timestamp");
+
+        return res.status(isWebhookVerificationError ? 400 : 500).json({
+            success: false,
+            message: isWebhookVerificationError
+                ? "Webhook verification failed"
+                : "Internal server error",
+        });
     }
-}
+};
 
 export default clerkWebhooks;

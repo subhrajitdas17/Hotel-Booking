@@ -1,14 +1,22 @@
 import mongoose from "mongoose";
 
-const connectDB = async()=>{
+const connectDB = async () => {
     try {
-        mongoose.connection.on('connected', ()=> console.log("Database Connected")
-        );
-        await mongoose.connect(`${process.env.MONGODB_URI}/QuickStay`)
-    } catch (error) {
-        console.log(error.message);
-        
-    }
-}
+        const mongoURI = process.env.MONGODB_URI;
 
-export default connectDB
+        if (!mongoURI) {
+            throw new Error("MONGODB_URI is missing");
+        }
+
+        await mongoose.connect(mongoURI, {
+            dbName: "QuickStay"
+        });
+
+        console.log("Database Connected:", mongoose.connection.name);
+
+    } catch (error) {
+        console.error("Database Connection Error:", error.message);
+    }
+};
+
+export default connectDB;
