@@ -1,65 +1,58 @@
+import { json } from "express";
 import User from "../models/User.js";
-import { Webhook } from "svix";
-import connectDB from "../configs/db.js";
+import { messageInRaw, Webhook } from "svix";
 
-const clerkWebhooks = async (req, res) => {
+const clerkWebhooks = async(req, res)=>{
     try {
-        await connectDB();
+        // Create a svix instace with CLERK webhook secret
+        const whook = new Webhook(process.env.CLERK_WEBHOOK_SECRET)
 
-        const whook = new Webhook(process.env.CLERK_WEBHOOK_SECRET);
-
+        // Getting Headers
         const headers = {
-            "svix-id": req.headers["svix-id"],
-            "svix-timestamp": req.headers["svix-timestamp"],
-            "svix-signature": req.headers["svix-signature"],
+            "svix-id" : req.headers["svix-id"],
+            "svix-timestamp" : req.headers["svix-timestamp"],
+            "svix-signature" : req.headers["svix-signature"]
         };
 
-        // req.body Buffer hai (express.raw ki wajah se), isliye utf8 string mein convert karein
-        const payload = Buffer.isBuffer(req.body)
-            ? req.body.toString("utf8")
-            : JSON.stringify(req.body);
+        // Verifyng Headers
+        await whook.verify(JSON.stringify(req.body), headers);
 
-        const evt = await whook.verify(payload, headers);
-        const { data, type } = evt;
+        // Getting data from request body
+        const {data, type} = req.body
+        const userData = {
+            _id : data.id,
+            email : data.email_addresses[0].email_address,
+            username : data.first_name+" "+data.last_name,
+            image : data.image_url
+        }
 
+        // Switch case for different event
         switch (type) {
             case "user.created": {
-                const userData = {
-                    _id: data.id,
-                    email: data.email_addresses[0].email_address,
-                    username: `${data.first_name || ""} ${data.last_name || ""}`.trim(),
-                    image: data.image_url,
-                };
-                await User.create(userData);
+                await User.create(userData)
                 break;
             }
 
             case "user.updated": {
-                const userData = {
-                    _id: data.id,
-                    email: data.email_addresses[0].email_address,
-                    username: `${data.first_name || ""} ${data.last_name || ""}`.trim(),
-                    image: data.image_url,
-                };
-                await User.findByIdAndUpdate(data.id, userData);
+                await User.findByIdAndUpdate(data.id, userData)
                 break;
             }
 
             case "user.deleted": {
-                await User.findByIdAndDelete(data.id);
+                await User.findByIdAndDelete(data.id)
                 break;
             }
-
+                
             default:
                 break;
         }
 
-        res.status(200).json({ success: true, message: "Webhook Received" });
+        res.json({success : true, message : "Webhook Recieved"})
 
     } catch (error) {
-        console.log("Webhook Error:", error.message);
-        res.status(400).json({ success: false, message: error.message });
+        console.log(error.message);
+        res.json({success : false, message : error.message})
     }
-};
+}
 
 export default clerkWebhooks;

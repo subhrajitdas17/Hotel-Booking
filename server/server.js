@@ -1,8 +1,8 @@
-import express from "express";
+import express from "express"
 import "dotenv/config";
-import cors from "cors";
+import cors from "cors"
 import connectDB from "./configs/db.js";
-import { clerkMiddleware } from "@clerk/express";
+import { clerkMiddleware } from '@clerk/express'
 import clerkWebhooks from "./controllers/clerkWebhooks.js";
 import userRouter from "./routes/userRoutes.js";
 import hotelRouter from "./routes/hotelRoutes.js";
@@ -10,35 +10,25 @@ import connectCloudinary from "./configs/cloudinary.js";
 import roomRouter from "./routes/roomRoutes.js";
 import bookingRouter from "./routes/bookingRoutes.js";
 
-connectDB();
-connectCloudinary();
+connectDB()
+connectCloudinary()
 
-const app = express();
-
-// Enable CORS
-app.use(cors());
-
-// Clerk Webhook: Raw Body Required
-app.use(
-    "/api/clerk",
-    express.raw({ type: "application/json" }),
-    clerkWebhooks
-);
+const app = express()
+app.use(clerkMiddleware())  // Clerk Middleware
 
 // Other Middleware
-app.use(express.json());
-app.use(clerkMiddleware());
+app.use(cors())     // Enable Cross Origin Resource Sharing
+app.use(express.json())
 
-// API Routes
-app.get("/", (req, res) => res.send("API is working"));
+// API to listen to clerk Webhook
+app.use("/api/clerk", clerkWebhooks)
 
-app.use("/api/user", userRouter);
-app.use("/api/hotels", hotelRouter);
-app.use("/api/rooms", roomRouter);
-app.use("/api/bookings", bookingRouter);
+app.get('/', (req, res)=> res.send("API is working"))
+app.use('/api/user', userRouter)
+app.use('/api/hotels', hotelRouter)
+app.use('/api/rooms', roomRouter)
+app.use('/api/bookings', bookingRouter)
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
-
-export default app;
+app.listen(PORT, ()=> console.log(`Server running on port ${PORT}`))
